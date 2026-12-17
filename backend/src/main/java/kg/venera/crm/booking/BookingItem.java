@@ -28,7 +28,10 @@ public class BookingItem {
     private Instant startAt;
     private Instant endAt;
     private int priceFrom;
-    private int priceTo;
+    /** null значит «от priceFrom». */
+    private Integer priceTo;
+    /** Доплата за раннее время, уже входит в цену. */
+    private int surcharge;
     /** false после отмены: время снова свободно. */
     private boolean active = true;
 }

@@ -13,7 +13,8 @@ export const plusDays = (iso, n) => isoDay(new Date(iso + 'T12:00:00+06:00').get
 export const noon = (iso) => new Date(iso + 'T12:00:00+06:00')
 
 const number = new Intl.NumberFormat('ru-RU')
-export const price = (from, to) =>
+// to = null значит «от ... сом»
+export const price = (from, to) => to == null ? `от ${number.format(from)} сом` :
   (from === to ? number.format(from) : `${number.format(from)}–${number.format(to)}`) + ' сом'
 export const duration = (min) => {
   const h = Math.floor(min / 60), m = min % 60

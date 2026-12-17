@@ -20,7 +20,7 @@ function DraftCard({ draft, onChanged }) {
   async function confirm() {
     if (!user) {
       // Гость входит, а выбор ждёт его на странице записи
-      sessionStorage.setItem('venera-draft', JSON.stringify({ service: draft.serviceId, master: draft.employeeId, startAt: draft.startAt, key }))
+      sessionStorage.setItem('venera-draft', JSON.stringify({ service: draft.serviceId, master: draft.employeeId, startAt: draft.startAt, surcharge: draft.surcharge, key }))
       return navigate('/login?next=/booking')
     }
     setState('busy'); setError(null)
@@ -39,6 +39,7 @@ function DraftCard({ draft, onChanged }) {
       <span>{dateTime(draft.startAt)}, {duration(draft.durationMin)}</span>
       <span>Мастер {draft.employee}</span>
       <b>{price(draft.priceFrom, draft.priceTo)}</b>
+      {draft.surcharge > 0 && <small>включая {draft.surcharge} сом за раннее время</small>}
       <ErrorBox error={error} />
       {state === 'done' && <Link to="/my">Открыть мои записи</Link>}
       {state === 'failed' && <span>Напишите другое время или <Link to="/booking">выберите его в расписании</Link>.</span>}

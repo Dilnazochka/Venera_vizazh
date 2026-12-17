@@ -67,8 +67,15 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .pans { display: flex; gap: 4px; }
 .pans i { width: 1.4rem; height: 1.4rem; border-radius: 50%; }
 .masters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1.5rem; }
-.masters article { display: flex; gap: 1rem; }
-.avatar { flex: none; width: 4rem; height: 4rem; border-radius: 50%; display: grid; place-items: center; background: var(--berry); color: #fff; font-size: 1.6rem; font-weight: 600; }
+.masters article { display: grid; gap: .5rem; align-content: start; padding-top: .9rem; border-top: 2px solid var(--berry); }
+.masters dl { display: grid; gap: .2rem; } .masters dl div { display: flex; justify-content: space-between; gap: 1rem; } .masters dd { white-space: nowrap; font-weight: 600; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 15rem), 1fr)); gap: 1.25rem 1rem; }
+.gallery figure { margin: 0; } .gallery img, .work img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; object-position: 50% 25%; border-radius: 10px; background: var(--line); }
+.gallery figcaption { padding-top: .6rem; }
+.works { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 1rem; } .work { align-content: start; } .work .check { align-items: start; }
+.photo-empty { aspect-ratio: 4 / 5; display: grid; place-items: center; text-align: center; padding: 1rem; background: var(--ground); border-radius: 10px; color: var(--muted); }
+.early { margin-top: 1rem; } .early summary { cursor: pointer; padding: .4rem 0; color: var(--berry); } .early .slots { margin-top: .5rem; }
+.prices { display: grid; gap: .5rem; } .prices > div { display: grid; grid-template-columns: minmax(0, 1fr) 9.5rem 8rem; gap: .4rem 1rem; align-items: center; } .prices input[type=number] { width: 6.5rem; }
 
 form { display: grid; gap: 1rem; }
 .field { display: grid; gap: .3rem; }
@@ -131,6 +138,7 @@ tbody tr { border-top: 1px solid var(--line); }
 @media (max-width: 800px) {
   .hero { grid-template-columns: 1fr; gap: 2rem; padding-block: 2.5rem; } .palette { justify-self: start; grid-template-columns: repeat(6, 1fr); }
   .booking { grid-template-columns: minmax(0, 1fr); } .summary { position: static; }
+  .prices > div { grid-template-columns: 1fr 1fr; } .prices > div > label:first-child { grid-column: 1 / -1; }
   .services li { flex-wrap: wrap; gap: .5rem 1rem; } .services .pans { display: none; } .services .grow { flex-basis: 100%; } .cost { text-align: left; flex: 1; }
   .header { position: static; } .bell { position: static; } .bell-list { left: 1.25rem; right: 1.25rem; top: auto; width: auto; z-index: 6; }
 }

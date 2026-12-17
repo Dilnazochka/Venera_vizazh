@@ -3,7 +3,7 @@ package kg.venera.crm.booking;
 import kg.venera.crm.auth.Actor;
 import kg.venera.crm.auth.Role;
 import kg.venera.crm.auth.User;
-import kg.venera.crm.catalog.*;
+import kg.venera.crm.catalog.Price;
 import kg.venera.crm.common.ApiException;
 import kg.venera.crm.config.SalonProperties;
 import kg.venera.crm.customer.Customer;
@@ -11,6 +11,8 @@ import kg.venera.crm.customer.CustomerRepository;
 import kg.venera.crm.notification.Notification;
 import kg.venera.crm.notification.NotificationRepository;
 import kg.venera.crm.schedule.AvailabilityService;
+import kg.venera.crm.schedule.AvailabilityService.Request;
+import kg.venera.crm.schedule.Slot;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -35,15 +37,13 @@ public class BookingService {
     private final BookingRepository bookings;
     private final BookingItemRepository items;
     private final CustomerRepository customers;
-    private final ServiceRepository services;
-    private final EmployeeRepository employees;
     private final NotificationRepository notifications;
     private final AvailabilityService availability;
     private final SalonProperties salon;
     private final TransactionTemplate tx;
 
     public record View(long id, BookingStatus status, String service, long serviceId, String employee, long employeeId,
-                       Instant startAt, Instant endAt, int priceFrom, int priceTo,
+                       Instant startAt, Instant endAt, int priceFrom, Integer priceTo, int surcharge,
                        String customer, String phone, String comment, boolean canChange) {
     }
 
@@ -74,18 +74,18 @@ public class BookingService {
             duplicate = findDuplicate(actor, r.requestKey);
             if (duplicate != null) return duplicate;
             if (e instanceof SlotTakenException) throw e;
-            throw slotTaken(e, r.employeeId, durationOf(r.serviceId), r.startAt);
+            throw slotTaken(e, () -> request(actor, r.serviceId, r.employeeId, r.startAt));
         }
     }
 
     private View insert(Actor actor, NewBooking r, Customer customer) {
-        var service = services.findById(r.serviceId).filter(SalonService::isActive)
-                .orElseThrow(() -> ApiException.notFound("Услуга не найдена"));
-        var employee = employees.findById(r.employeeId).filter(Employee::isActive)
-                .orElseThrow(() -> ApiException.notFound("Мастер не найден"));
-        if (!employee.provides(service)) throw ApiException.badRequest("Этот мастер не выполняет выбранную услугу");
-        var duration = Duration.ofMinutes(service.getDurationMin());
-        requireFree(employee.getId(), duration, r.startAt, null);
+        var request = request(actor, r.serviceId, r.employeeId, r.startAt);
+        var service = request.service();
+        var employee = request.employee();
+        if (employee.isByRequest() && !actor.isAdmin())
+            throw ApiException.conflict("К этому мастеру записывают только по договорённости. Напишите в салон");
+        var slot = requireFree(request);
+        var price = employee.getPrices().get(service.getId()).plus(slot.surcharge());
 
         var booking = new Booking();
         booking.setCustomer(customer);
@@ -99,9 +99,10 @@ public class BookingService {
         item.setService(service);
         item.setEmployee(employee);
         item.setStartAt(r.startAt);
-        item.setEndAt(r.startAt.plus(duration));
-        item.setPriceFrom(service.getPriceFrom()); // цена фиксируется на момент записи
-        item.setPriceTo(service.getPriceTo());
+        item.setEndAt(r.startAt.plus(request.duration()));
+        item.setPriceFrom(price.priceFrom()); // цена фиксируется на момент записи
+        item.setPriceTo(price.priceTo());
+        item.setSurcharge(slot.surcharge());
         items.saveAndFlush(item); // здесь PostgreSQL проверяет no_double_booking
 
         notifyBoth(item, "CREATED", actor.isAdmin() ? "Запись подтверждена" : "Новая запись ожидает подтверждения");
@@ -130,10 +131,15 @@ public class BookingService {
         try {
             return tx.execute(s -> {
                 var item = openForChange(actor, id);
-                var duration = Duration.between(item.getStartAt(), item.getEndAt());
-                requireFree(item.getEmployee().getId(), duration, startAt, id);
+                var request = request(actor, item, startAt);
+                var slot = requireFree(request);
+                // Базовая цена остаётся прежней, меняется только доплата за раннее время
+                var price = new Price(item.getPriceFrom(), item.getPriceTo()).plus(slot.surcharge() - item.getSurcharge());
+                item.setPriceFrom(price.priceFrom());
+                item.setPriceTo(price.priceTo());
+                item.setSurcharge(slot.surcharge());
                 item.setStartAt(startAt);
-                item.setEndAt(startAt.plus(duration));
+                item.setEndAt(startAt.plus(request.duration()));
                 // Новое время, выбранное клиентом, салон подтверждает заново
                 if (!actor.isAdmin()) item.getBooking().setStatus(BookingStatus.PENDING);
                 items.flush();
@@ -141,17 +147,16 @@ public class BookingService {
                 return view(item, actor);
             });
         } catch (DataIntegrityViolationException | PessimisticLockingFailureException e) {
-            var item = tx.execute(s -> find(id));
-            throw slotTaken(e, item.getEmployee().getId(), Duration.between(item.getStartAt(), item.getEndAt()), startAt);
+            throw slotTaken(e, () -> request(actor, find(id), startAt));
         }
     }
 
     /** Время, на которое можно перенести эту запись. */
     @Transactional(readOnly = true)
-    public List<Instant> rescheduleSlots(Actor actor, long id, LocalDate date) {
+    public List<Slot> rescheduleSlots(Actor actor, long id, LocalDate date) {
         var item = find(id);
         requireAccess(actor, item);
-        return availability.slots(item.getEmployee().getId(), Duration.between(item.getStartAt(), item.getEndAt()), date, id);
+        return availability.slots(request(actor, item, item.getStartAt()), date);
     }
 
     @Transactional
@@ -222,20 +227,25 @@ public class BookingService {
         return Instant.now().isBefore(item.getStartAt().minus(Duration.ofHours(salon.changeLimitHours())));
     }
 
-    private void requireFree(long employeeId, Duration duration, Instant startAt, Long ignoreBookingId) {
-        var date = startAt.atZone(salon.zone()).toLocalDate();
-        if (!availability.slots(employeeId, duration, date, ignoreBookingId).contains(startAt))
-            throw new SlotTakenException(availability.alternatives(employeeId, duration, startAt));
+    private Request request(Actor actor, long serviceId, long employeeId, Instant startAt) {
+        return availability.request(serviceId, employeeId, startAt, actor.isAdmin());
     }
 
-    private Duration durationOf(long serviceId) {
-        return Duration.ofMinutes(services.findById(serviceId).orElseThrow().getDurationMin());
+    private static Request request(Actor actor, BookingItem item, Instant startAt) {
+        return new Request(item.getService(), item.getEmployee(), Duration.between(item.getStartAt(), item.getEndAt()),
+                startAt, item.getBooking().getId(), actor.isAdmin());
     }
 
-    private RuntimeException slotTaken(RuntimeException e, long employeeId, Duration duration, Instant startAt) {
+    private Slot requireFree(Request r) {
+        return availability.slots(r, r.wanted().atZone(salon.zone()).toLocalDate()).stream()
+                .filter(s -> s.startAt().equals(r.wanted())).findFirst()
+                .orElseThrow(() -> new SlotTakenException(availability.alternatives(r)));
+    }
+
+    private RuntimeException slotTaken(RuntimeException e, Supplier<Request> request) {
         boolean overlap = e instanceof PessimisticLockingFailureException
                 || String.valueOf(e.getMessage()).contains("no_double_booking");
-        return overlap ? new SlotTakenException(availability.alternatives(employeeId, duration, startAt)) : e;
+        return overlap ? new SlotTakenException(tx.execute(s -> availability.alternatives(request.get()))) : e;
     }
 
     private void notifyBoth(BookingItem i, String type, String title) {
@@ -257,6 +267,6 @@ public class BookingService {
         boolean canChange = b.getStatus().isOpen() && (actor.isAdmin() || actor.role() == Role.CLIENT && beforeLimit(i));
         return new View(b.getId(), b.getStatus(), i.getService().getName(), i.getService().getId(),
                 i.getEmployee().getName(), i.getEmployee().getId(), i.getStartAt(), i.getEndAt(),
-                i.getPriceFrom(), i.getPriceTo(), c.getName(), phone, b.getComment(), canChange);
+                i.getPriceFrom(), i.getPriceTo(), i.getSurcharge(), c.getName(), phone, b.getComment(), canChange);
     }
 }

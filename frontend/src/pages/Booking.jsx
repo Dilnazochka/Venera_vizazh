@@ -5,6 +5,8 @@ import { useAuth } from '../auth'
 import SlotPicker from '../components/SlotPicker'
 import { ErrorBox, Loading } from '../components/ui'
 import { dateTime, duration, price } from '../format'
+import { lowestPrice, offer } from '../offers'
+import { SALON } from '../salon'
 import { useLoad } from '../useLoad'
 
 // Выбор хранится в sessionStorage, чтобы не пропасть, пока гость входит или регистрируется
@@ -42,9 +44,12 @@ export default function Booking() {
   )
 
   const master = masters.data.find((m) => m.id === draft.master)
-  const serviceList = master ? services.data.filter((s) => master.serviceIds.includes(s.id)) : services.data
+  const serviceList = master ? services.data.filter((s) => offer(master, s.id)) : services.data
   const service = serviceList.find((s) => s.id === draft.service)
-  const masterList = service ? masters.data.filter((m) => m.serviceIds.includes(service.id)) : masters.data
+  const masterList = service ? masters.data.filter((m) => offer(m, service.id)) : masters.data
+  const total = service && (master ? offer(master, service.id) : lowestPrice(masters.data, service.id))
+  const extra = draft.startAt ? draft.surcharge ?? 0 : 0
+  const priceText = (p) => (p ? price(p.priceFrom, p.priceTo) + ', ' : '')
   // requestKey меняется вместе с выбором: повторный клик не создаст вторую запись
   const choose = (change) => { setError(null); setDraft((d) => ({ ...d, ...change, key: crypto.randomUUID() })) }
 
@@ -72,7 +77,7 @@ export default function Booking() {
           <div className="options">
             {serviceList.map((s) => (
               <button type="button" key={s.id} aria-pressed={s.id === service?.id} onClick={() => choose({ service: s.id, startAt: null })}>
-                <b>{s.name}</b><span>{price(s.priceFrom, s.priceTo)}, {duration(s.durationMin)}</span>
+                <b>{s.name}</b><span>{priceText(master ? offer(master, s.id) : lowestPrice(masters.data, s.id))}{duration(s.durationMin)}</span>
               </button>
             ))}
           </div>
@@ -81,9 +86,9 @@ export default function Booking() {
           <h2>Мастер</h2>
           {masterList.length === 0 && <p className="muted">Эту услугу сейчас никто не выполняет. Выберите другую.</p>}
           <div className="options">
-            {masterList.map((m) => (
+            {[...masterList].sort((a, b) => a.byRequest - b.byRequest).map((m) => (
               <button type="button" key={m.id} aria-pressed={m.id === master?.id} onClick={() => choose({ master: m.id === master?.id ? null : m.id, startAt: null })}>
-                <b>{m.name}</b><span>{m.specialization}</span>
+                <b>{m.name}</b><span>{m.specialization}{service && ', ' + price(offer(m, service.id).priceFrom, offer(m, service.id).priceTo)}</span>
               </button>
             ))}
           </div>
@@ -91,8 +96,10 @@ export default function Booking() {
         </div>
         <div className="step">
           <h2>Дата и время</h2>
-          {service && master
-            ? <SlotPicker key={service.id + '-' + master.id} version={version} value={draft.startAt} onChange={(startAt) => choose({ startAt })}
+          {master?.byRequest
+            ? <p>{master.name} работает без расписания, время согласуют лично. <a href={SALON.whatsapp} target="_blank" rel="noreferrer">Написать в WhatsApp</a></p>
+            : service && master
+            ? <SlotPicker key={service.id + '-' + master.id} version={version} value={draft.startAt} onChange={(slot) => choose({ startAt: slot?.startAt ?? null, surcharge: slot?.surcharge ?? 0 })}
                 slotsPath={(d) => `/availability?serviceId=${service.id}&employeeId=${master.id}&date=${d}`} />
             : <p className="muted">Сначала выберите услугу и мастера.</p>}
         </div>
@@ -104,14 +111,15 @@ export default function Booking() {
           <dt>Услуга</dt><dd>{service?.name ?? 'не выбрана'}</dd>
           <dt>Мастер</dt><dd>{master?.name ?? 'не выбран'}</dd>
           <dt>Время</dt><dd>{draft.startAt ? dateTime(draft.startAt) : 'не выбрано'}</dd>
-          {service && <><dt>Стоимость</dt><dd className="total">{price(service.priceFrom, service.priceTo)}</dd></>}
+          {total && <><dt>Стоимость</dt><dd className="total">{price(total.priceFrom + extra, total.priceTo && total.priceTo + extra)}
+            {extra > 0 && <small>включая {extra} сом за раннее время</small>}</dd></>}
         </dl>
         <label className="field"><span>Пожелания (необязательно)</span>
           <textarea rows="3" maxLength="500" value={draft.comment ?? ''} onChange={(e) => setDraft({ ...draft, comment: e.target.value })} /></label>
         <ErrorBox error={error} />
         {error?.alternatives?.length > 0 && (
           <div><p>Ближайшее свободное время:</p><div className="slots">
-            {error.alternatives.map((a) => <button type="button" className="slot" key={a} onClick={() => choose({ startAt: a })}>{dateTime(a)}</button>)}
+            {error.alternatives.map((a) => <button type="button" className="slot" key={a.startAt} onClick={() => choose(a)}>{dateTime(a.startAt)}{a.surcharge > 0 && ` +${a.surcharge} сом`}</button>)}
           </div></div>
         )}
         {user && user.role !== 'CLIENT'

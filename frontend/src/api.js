@@ -11,15 +11,16 @@ export function saveSession(session) {
 
 export async function api(path, { method = 'GET', body } = {}) {
   const token = loadSession()?.token
+  const isForm = body instanceof FormData // форма с файлом
   let response
   try {
     response = await fetch('/api' + path, {
       method,
       headers: {
-        ...(body && { 'Content-Type': 'application/json' }),
+        ...(body && !isForm && { 'Content-Type': 'application/json' }),
         ...(token && { Authorization: 'Bearer ' + token }),
       },
-      body: body && JSON.stringify(body),
+      body: isForm ? body : body && JSON.stringify(body),
     })
   } catch {
     throw new Error('Нет связи с сервером. Проверьте интернет и попробуйте ещё раз')

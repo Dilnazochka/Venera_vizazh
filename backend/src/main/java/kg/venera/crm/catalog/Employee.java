@@ -6,8 +6,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.util.HashSet;
-import java.util.Set;
+import java.util.HashMap;
+import java.util.Map;
 
 @Entity
 @Table(name = "employees")
@@ -22,14 +22,13 @@ public class Employee {
     private User user;
     private String name;
     private String specialization;
-    private int experienceYears;
+    private Integer experienceYears;
+    /** Нет расписания: запись только по договорённости, через администратора. */
+    private boolean byRequest;
     private boolean active = true;
-    @ManyToMany
-    @JoinTable(name = "employee_services",
-            joinColumns = @JoinColumn(name = "employee_id"), inverseJoinColumns = @JoinColumn(name = "service_id"))
-    private Set<SalonService> services = new HashSet<>();
-
-    public boolean provides(SalonService s) {
-        return services.stream().anyMatch(x -> x.getId().equals(s.getId()));
-    }
+    /** Какие услуги выполняет мастер и сколько они у него стоят: id услуги -> цена. */
+    @ElementCollection
+    @CollectionTable(name = "employee_services", joinColumns = @JoinColumn(name = "employee_id"))
+    @MapKeyColumn(name = "service_id")
+    private Map<Long, Price> prices = new HashMap<>();
 }

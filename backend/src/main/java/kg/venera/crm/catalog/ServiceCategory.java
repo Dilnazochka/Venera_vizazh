@@ -13,6 +13,8 @@ public class ServiceCategory {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     private String name;
+    /** Можно ли записаться раньше начала рабочего дня за доплату. */
+    private boolean earlyBooking;
 
     public ServiceCategory(String name) {
         this.name = name;
