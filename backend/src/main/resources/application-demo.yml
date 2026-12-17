@@ -1,0 +1,5 @@
+# Профиль demo добавляет тестовых мастеров, услуги и аккаунты
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/demo
+    out-of-order: true

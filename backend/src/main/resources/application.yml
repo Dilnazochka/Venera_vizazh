@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: venera-crm
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/venera}
+    username: ${DB_USER:venera}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none # таблицы создаёт только Flyway
+salon:
+  zone: Asia/Bishkek
+  slot-step-min: 30        # шаг сетки времени
+  booking-days-ahead: 60   # на сколько дней вперёд открыта запись
+  change-limit-hours: 3    # за сколько часов клиент может отменить или перенести
+security:
+  jwt-secret: ${JWT_SECRET:}      # не меньше 32 символов; если пусто, создаётся случайный
+  token-hours: 12
+admin:
+  email: ${ADMIN_EMAIL:}          # первый администратор при запуске без тестовых данных
+  password: ${ADMIN_PASSWORD:}
