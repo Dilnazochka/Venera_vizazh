@@ -3,6 +3,7 @@ import { api } from '../../api'
 import SlotPicker from '../../components/SlotPicker'
 import { ErrorBox, Field, Loading, Status } from '../../components/ui'
 import { day, isoDay, plusDays, price, time } from '../../format'
+import { offer } from '../../offers'
 import { useLoad } from '../../useLoad'
 
 function PhoneBooking({ onDone }) {
@@ -15,7 +16,7 @@ function PhoneBooking({ onDone }) {
   const [version, setVersion] = useState(0)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
-  const fit = masters.filter((m) => m.serviceIds.includes(Number(service)))
+  const fit = masters.filter((m) => offer(m, Number(service)))
 
   async function submit(e) {
     e.preventDefault()
@@ -23,7 +24,7 @@ function PhoneBooking({ onDone }) {
     setBusy(true); setError(null)
     try {
       await api('/admin/bookings', { method: 'POST', body: { name: form.name, phone: form.phone,
-        booking: { serviceId: Number(service), employeeId: Number(master), startAt: slot, comment: form.comment, requestKey: key } } })
+        booking: { serviceId: Number(service), employeeId: Number(master), startAt: slot.startAt, comment: form.comment, requestKey: key } } })
       onDone()
     } catch (err) {
       setError(err)
@@ -42,8 +43,8 @@ function PhoneBooking({ onDone }) {
         <Field label="Мастер"><select value={master} required disabled={!service} onChange={(e) => { setMaster(e.target.value); setSlot(null) }}>
           <option value="">Выберите</option>{fit.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></Field>
       </div>
-      {service && master && <SlotPicker key={service + '-' + master} version={version} value={slot} onChange={setSlot}
-        slotsPath={(d) => `/availability?serviceId=${service}&employeeId=${master}&date=${d}`} />}
+      {service && master && <SlotPicker key={service + '-' + master} version={version} value={slot?.startAt} onChange={setSlot}
+        slotsPath={(d) => `/admin/availability?serviceId=${service}&employeeId=${master}&date=${d}`} />}
       <Field label="Комментарий"><input name="comment" maxLength="500" /></Field>
       <ErrorBox error={error} />
       <button className="button" disabled={!slot || busy}>Создать запись</button>
@@ -89,7 +90,7 @@ export default function AdminBookings() {
                 <td className="nowrap"><b>{time(b.startAt)}</b>–{time(b.endAt)}</td>
                 <td>{b.customer}<small>{b.phone}</small></td>
                 <td>{b.service}<small>{b.employee}{b.comment && '. ' + b.comment}</small></td>
-                <td className="nowrap">{price(b.priceFrom, b.priceTo)}</td>
+                <td className="nowrap">{price(b.priceFrom, b.priceTo)}{b.surcharge > 0 && <small>раннее время +{b.surcharge}</small>}</td>
                 <td><Status value={b.status} /></td>
                 <td className="row-actions">
                   {b.status === 'PENDING' && <button type="button" className="button small" onClick={() => setStatus(b, 'CONFIRMED')}>Подтвердить</button>}

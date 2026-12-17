@@ -18,18 +18,19 @@ public class AdminCatalogController {
             @NotBlank(message = "Укажите категорию") @Size(max = 100, message = "Категория слишком длинная") String category,
             @NotBlank(message = "Укажите название") @Size(max = 150, message = "Название слишком длинное") String name,
             String description,
-            @Min(value = 0, message = "Цена не может быть отрицательной") int priceFrom,
-            @Min(value = 0, message = "Цена не может быть отрицательной") int priceTo,
             @Min(value = 5, message = "Длительность не меньше 5 минут") @Max(value = 720, message = "Длительность не больше 12 часов") int durationMin,
             boolean active) {
+    }
+
+    public record OfferRequest(long serviceId, @Min(value = 0, message = "Цена не может быть отрицательной") int priceFrom, Integer priceTo) {
     }
 
     public record EmployeeRequest(
             @NotBlank(message = "Укажите имя") @Size(max = 120, message = "Имя слишком длинное") String name,
             @NotBlank(message = "Укажите специализацию") @Size(max = 200, message = "Специализация слишком длинная") String specialization,
-            @Min(value = 0, message = "Проверьте опыт") @Max(value = 70, message = "Проверьте опыт") int experienceYears,
-            boolean active,
-            @NotNull(message = "Выберите услуги") List<Long> serviceIds,
+            @Min(value = 0, message = "Проверьте опыт") @Max(value = 70, message = "Проверьте опыт") Integer experienceYears,
+            boolean active, boolean byRequest,
+            @NotNull(message = "Выберите услуги") List<@Valid OfferRequest> offers,
             @Email(message = "Проверьте email") String email, String password) {
     }
 

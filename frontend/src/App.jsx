@@ -23,7 +23,7 @@ const CABINET = { CLIENT: 'Мои записи', MASTER: 'Расписание',
 export default function App() {
   const { user, signOut } = useAuth()
   const navigate = useNavigate()
-  const { pathname, hash } = useLocation()
+  const { pathname, hash, search } = useLocation()
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
     else window.scrollTo(0, 0)
@@ -49,7 +49,7 @@ export default function App() {
       <main>
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/booking" element={<Booking />} />
+          <Route path="/booking" element={<Booking key={search} />} />
           <Route path="/assistant" element={<Assistant />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />

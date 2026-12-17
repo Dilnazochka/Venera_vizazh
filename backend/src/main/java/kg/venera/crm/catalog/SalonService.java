@@ -19,8 +19,6 @@ public class SalonService {
     private ServiceCategory category;
     private String name;
     private String description;
-    private int priceFrom;
-    private int priceTo;
     private int durationMin;
     private boolean active = true;
 }

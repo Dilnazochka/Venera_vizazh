@@ -10,8 +10,8 @@ SELECT pg_sleep(GREATEST(0, $GO - extract(epoch FROM clock_timestamp()))) \g /de
 WITH b AS (INSERT INTO bookings (customer_id, request_key, comment)
            SELECT min(id), gen_random_uuid(), 'race-test' FROM customers RETURNING id)
 INSERT INTO booking_items (booking_id, service_id, employee_id, start_at, end_at, price_from, price_to)
-SELECT b.id, s.id, es.employee_id, '$START', '$START'::timestamptz + interval '90 min', s.price_from, s.price_to
-FROM b, services s JOIN employee_services es ON es.service_id = s.id WHERE s.name = 'Свадебный макияж';
+SELECT b.id, s.id, es.employee_id, '$START', '$START'::timestamptz + interval '90 min', es.price_from, es.price_to
+FROM b, services s JOIN employee_services es ON es.service_id = s.id ORDER BY es.employee_id LIMIT 1;
 COMMIT;
 SQL
 }

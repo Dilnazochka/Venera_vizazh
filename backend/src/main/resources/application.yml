@@ -3,6 +3,10 @@ spring:
     name: venera-crm
   config:
     import: optional:file:./.env[.properties]   # личные ключи, файл не попадает в GitHub
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/venera}
     username: ${DB_USER:venera}
@@ -15,7 +19,15 @@ salon:
   zone: Asia/Bishkek
   slot-step-min: 30        # шаг сетки времени
   booking-days-ahead: 60   # на сколько дней вперёд открыта запись
+  notice-hours: 3          # за сколько часов до начала закрывается онлайн-запись
   change-limit-hours: 3    # за сколько часов клиент может отменить или перенести
+  early-from: "05:00"      # раннее время до начала рабочего дня, только с доплатой
+  early-surcharge: 200         # с 7:00
+  very-early-before: "07:00"
+  very-early-surcharge: 500    # раньше 7:00
+  latest: "22:00"          # до какого часа администратор может записать к мастеру без расписания
+  uploads: uploads         # папка с фотографиями
+  contacts: "Адрес: Бишкек, улица Исы Ахунбаева, 24а. WhatsApp: +996 770 667 994. Instagram: venera_vizazh. Салон работает с 10:00 до 18:00"
 security:
   jwt-secret: ${JWT_SECRET:}      # не меньше 32 символов; если пусто, создаётся случайный
   token-hours: 12

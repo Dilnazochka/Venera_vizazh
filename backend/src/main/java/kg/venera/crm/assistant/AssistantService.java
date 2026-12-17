@@ -1,6 +1,7 @@
 package kg.venera.crm.assistant;
 
 import kg.venera.crm.catalog.CatalogService;
+import kg.venera.crm.catalog.Price;
 import kg.venera.crm.config.SalonProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -82,11 +83,12 @@ public class AssistantService {
 
     private String instructions() {
         var today = LocalDate.now(salon.zone());
-        var services = catalog.services(true).stream().map(s -> "id %d: %s, %s сом, %d мин. %s".formatted(s.id(), s.name(),
-                s.priceFrom() == s.priceTo() ? s.priceFrom() : s.priceFrom() + "-" + s.priceTo(), s.durationMin(), s.description()))
+        var services = catalog.services(true).stream().map(s -> "id %d: %s, %d мин. %s".formatted(s.id(), s.name(), s.durationMin(), s.description()))
                 .collect(Collectors.joining("\n"));
-        var masters = catalog.employees(true).stream().map(e -> "id %d: %s, %s, услуги id %s".formatted(
-                e.id(), e.name(), e.specialization(), e.serviceIds())).collect(Collectors.joining("\n"));
+        var masters = catalog.employees(true).stream().map(e -> "id %d: %s, %s%s. Цены: %s".formatted(
+                e.id(), e.name(), e.specialization(), e.byRequest() ? ", запись ТОЛЬКО через WhatsApp салона" : "",
+                e.offers().stream().map(o -> "услуга id " + o.serviceId() + " " + new Price(o.priceFrom(), o.priceTo()).text())
+                        .collect(Collectors.joining("; ")))).collect(Collectors.joining("\n"));
         var days = IntStream.range(0, 14).mapToObj(i -> today.plusDays(i).format(DAY)).collect(Collectors.joining("\n"));
         return """
                 Ты помощник салона красоты Venera Vizazh. Помогаешь клиенту выбрать услугу и записаться.
@@ -94,6 +96,7 @@ public class AssistantService {
 
                 Правила:
                 - Цены, услуги и мастеров бери только из списков ниже. Ничего не придумывай. Если данных нет, скажи об этом.
+                - Цена зависит от мастера. Раннее время до начала рабочего дня возможно только для макияжа и с доплатой, назови её.
                 - Свободное время узнавай только функцией get_free_time.
                 - Если не хватает услуги, мастера, даты или времени, задай один короткий вопрос.
                 - Когда всё известно, вызови prepare_booking. Если время занято, предложи 2-3 ближайших свободных варианта.
@@ -105,11 +108,13 @@ public class AssistantService {
                 Сегодня %s. Ближайшие дни:
                 %s
 
+                Салон: %s
+
                 Услуги:
                 %s
 
                 Мастера:
                 %s
-                """.formatted(today.format(DAY), days, services, masters);
+                """.formatted(today.format(DAY), days, salon.contacts(), services, masters);
     }
 }

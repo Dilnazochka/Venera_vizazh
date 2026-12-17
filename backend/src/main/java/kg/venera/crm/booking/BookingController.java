@@ -3,6 +3,7 @@ package kg.venera.crm.booking;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import kg.venera.crm.auth.Actor;
+import kg.venera.crm.schedule.Slot;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -60,7 +61,7 @@ public class BookingController {
     }
 
     @GetMapping("/api/bookings/{id}/slots")
-    List<Instant> slots(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
+    List<Slot> slots(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
                         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return bookings.rescheduleSlots(Actor.of(jwt), id, date);
     }

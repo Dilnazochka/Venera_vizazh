@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api } from '../../api'
 import { ErrorBox, Field, Loading } from '../../components/ui'
 import { day, noon } from '../../format'
+import { offer } from '../../offers'
 import { useLoad } from '../../useLoad'
 
 const WEEK = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье']
@@ -12,8 +13,10 @@ function MasterForm({ master, services, onDone, onClose }) {
   async function submit(e) {
     e.preventDefault()
     const data = new FormData(e.target)
-    const body = { name: data.get('name'), specialization: data.get('specialization'), experienceYears: Number(data.get('experienceYears')),
-      active: data.has('active'), serviceIds: data.getAll('serviceIds').map(Number), email: data.get('email') || null, password: data.get('password') || null }
+    const body = { name: data.get('name'), specialization: data.get('specialization'), experienceYears: data.get('experienceYears') ? Number(data.get('experienceYears')) : null,
+      active: data.has('active'), byRequest: data.has('byRequest'),
+      offers: services.filter((s) => data.get('from' + s.id)).map((s) => ({ serviceId: s.id, priceFrom: Number(data.get('from' + s.id)),
+        priceTo: data.has('open' + s.id) ? null : Number(data.get('from' + s.id)) })), email: data.get('email') || null, password: data.get('password') || null }
     try { await api('/admin/employees' + (master.id ? '/' + master.id : ''), { method: master.id ? 'PUT' : 'POST', body }); onDone() }
     catch (err) { setError(err) }
   }
@@ -23,11 +26,18 @@ function MasterForm({ master, services, onDone, onClose }) {
       <div className="form-row">
         <Field label="Имя"><input name="name" defaultValue={master.name} maxLength="120" required /></Field>
         <Field label="Специализация"><input name="specialization" defaultValue={master.specialization} maxLength="200" required /></Field>
-        <Field label="Опыт, лет"><input name="experienceYears" type="number" min="0" max="70" defaultValue={master.experienceYears ?? 0} required /></Field>
+        <Field label="Опыт, лет"><input name="experienceYears" type="number" min="0" max="70" defaultValue={master.experienceYears} /></Field>
       </div>
-      <fieldset><legend>Какие услуги выполняет</legend>
-        {services.map((s) => <label className="check" key={s.id}><input type="checkbox" name="serviceIds" value={s.id} defaultChecked={master.serviceIds?.includes(s.id)} /> {s.name}</label>)}
+      <fieldset className="prices"><legend>Услуги и цены</legend>
+        <small>Если мастер не выполняет услугу, оставьте цену пустой.</small>
+        {services.map((s) => {
+          const o = master.offers && offer(master, s.id)
+          return <div key={s.id}><label htmlFor={'from' + s.id}>{s.name}</label>
+            <span><input id={'from' + s.id} name={'from' + s.id} type="number" min="0" defaultValue={o?.priceFrom} /> сом</span>
+            <label className="check"><input type="checkbox" name={'open' + s.id} defaultChecked={o ? o.priceTo === null : false} /> цена «от»</label></div>
+        })}
       </fieldset>
+      <label className="check"><input type="checkbox" name="byRequest" defaultChecked={master.byRequest} /> Без расписания, запись только по договорённости</label>
       {!master.hasAccount && <div className="form-row">
         <Field label="Email для входа" hint="Можно добавить позже"><input name="email" type="email" autoComplete="off" /></Field>
         <Field label="Пароль для входа" hint="Не меньше 8 символов"><input name="password" type="password" minLength="8" autoComplete="new-password" /></Field>
@@ -60,7 +70,7 @@ function WeekForm({ master, days }) {
           <div className="week-row" key={n}>
             <label className="check"><input type="checkbox" checked={works[i]} onChange={() => setWorks(works.map((w, j) => (j === i ? !w : w)))} /> {name}</label>
             {works[i]
-              ? <span className="times"><span><input type="time" name={'start' + n} aria-label={name + ', начало'} defaultValue={hm(d?.start) || '10:00'} required /> – <input type="time" name={'end' + n} aria-label={name + ', конец'} defaultValue={hm(d?.end) || '19:00'} required /></span>
+              ? <span className="times"><span><input type="time" name={'start' + n} aria-label={name + ', начало'} defaultValue={hm(d?.start) || '10:00'} required /> – <input type="time" name={'end' + n} aria-label={name + ', конец'} defaultValue={hm(d?.end) || '18:00'} required /></span>
                   <span>перерыв <input type="time" name={'bs' + n} aria-label={name + ', начало перерыва'} defaultValue={hm(d?.breakStart)} /> – <input type="time" name={'be' + n} aria-label={name + ', конец перерыва'} defaultValue={hm(d?.breakEnd)} /></span></span>
               : <span className="muted">выходной</span>}
           </div>)
@@ -127,9 +137,9 @@ export default function AdminMasters() {
       {data?.map((m) => (
         <article className="card" key={m.id}>
           <div className="card-head"><h3>{m.name}</h3><span className="muted">{m.active ? 'Принимает записи' : 'Не принимает записи'}</span></div>
-          <p>{m.specialization}. {services.filter((s) => m.serviceIds.includes(s.id)).map((s) => s.name).join(', ')}</p>
+          <p>{m.specialization}. {services.filter((s) => offer(m, s.id)).map((s) => s.name).join(', ')}</p>
           <div className="actions">
-            <button type="button" className="button ghost" onClick={() => show('plan', m)}>График</button>
+            {m.byRequest ? <span>По договорённости</span> : <button type="button" className="button ghost" onClick={() => show('plan', m)}>График</button>}
             <button type="button" className="link" onClick={() => show('edit', m)}>Изменить</button>
           </div>
         </article>

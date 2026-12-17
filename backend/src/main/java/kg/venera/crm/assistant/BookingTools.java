@@ -6,6 +6,7 @@ import kg.venera.crm.catalog.CatalogService.ServiceView;
 import kg.venera.crm.common.ApiException;
 import kg.venera.crm.config.SalonProperties;
 import kg.venera.crm.schedule.AvailabilityService;
+import kg.venera.crm.schedule.Slot;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -28,7 +29,7 @@ public class BookingTools {
 
     /** Карточка записи. Все данные взяты из базы, а не из текста модели. */
     public record Draft(long serviceId, String service, long employeeId, String employee, Instant startAt,
-                        int durationMin, int priceFrom, int priceTo) {
+                        int durationMin, int priceFrom, Integer priceTo, int surcharge) {
     }
 
     /** text получает модель, draft получает сайт. */
@@ -74,11 +75,10 @@ public class BookingTools {
         var service = service(number(args, "service_id"));
         var date = LocalDate.parse(args.get("date").toString());
         var masters = args.get("employee_id") == null
-                ? catalog.employees(true).stream().filter(e -> e.serviceIds().contains(service.id())).toList()
+                ? catalog.employees(true).stream().filter(e -> e.priceOf(service.id()) != null && !e.byRequest()).toList()
                 : List.of(employee(number(args, "employee_id")));
         var free = new LinkedHashMap<String, Object>();
-        for (var m : masters) free.put(m.name() + " (id " + m.id() + ")", availability.forClient(service.id(), m.id(), date).stream()
-                .map(t -> t.atZone(salon.zone()).toLocalTime().toString()).toList());
+        for (var m : masters) free.put(m.name() + " (id " + m.id() + ")", times(availability.free(service.id(), m.id(), date, false)));
         return new Result(Map.of("date", date.toString(), "free_time", free, "note", "Пустой список значит, что мест нет"), null);
     }
 
@@ -87,12 +87,13 @@ public class BookingTools {
         var master = employee(number(args, "employee_id"));
         var start = LocalDate.parse(args.get("date").toString()).atTime(LocalTime.parse(args.get("time").toString()))
                 .atZone(salon.zone());
-        var free = availability.forClient(service.id(), master.id(), start.toLocalDate());
-        if (!free.contains(start.toInstant())) return new Result(Map.of("error", "Это время недоступно",
-                "free_time_this_day", free.stream().map(t -> t.atZone(salon.zone()).toLocalTime().toString()).toList()), null);
+        var free = availability.free(service.id(), master.id(), start.toLocalDate(), false);
+        var slot = free.stream().filter(s -> s.startAt().equals(start.toInstant())).findFirst().orElse(null);
+        if (slot == null) return new Result(Map.of("error", "Это время недоступно", "free_time_this_day", times(free)), null);
+        var price = master.priceOf(service.id()).plus(slot.surcharge());
         return new Result(Map.of("ok", "Карточка показана клиенту. Запись ещё НЕ создана: клиент должен нажать кнопку подтверждения"),
                 new Draft(service.id(), service.name(), master.id(), master.name(), start.toInstant(),
-                        service.durationMin(), service.priceFrom(), service.priceTo()));
+                        service.durationMin(), price.priceFrom(), price.priceTo(), slot.surcharge()));
     }
 
     private ServiceView service(long id) {
@@ -101,8 +102,15 @@ public class BookingTools {
     }
 
     private EmployeeView employee(long id) {
-        return catalog.employees(true).stream().filter(e -> e.id() == id).findFirst()
+        var master = catalog.employees(true).stream().filter(e -> e.id() == id).findFirst()
                 .orElseThrow(() -> ApiException.notFound("Мастера с таким id нет"));
+        if (master.byRequest()) throw ApiException.conflict("К этому мастеру записывают только через WhatsApp салона");
+        return master;
+    }
+
+    private List<String> times(List<Slot> slots) {
+        return slots.stream().map(s -> s.startAt().atZone(salon.zone()).toLocalTime()
+                + (s.surcharge() > 0 ? " (доплата " + s.surcharge() + " сом)" : "")).toList();
     }
 
     private static long number(Map<String, Object> args, String key) {

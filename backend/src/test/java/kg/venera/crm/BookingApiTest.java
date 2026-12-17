@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Проверяет API целиком: HTTP, права, правила салона и ограничения PostgreSQL. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@ActiveProfiles("demo")
+@ActiveProfiles("test")
 class BookingApiTest {
     private static EmbeddedPostgres db;
     private static FakeLlm llm;
@@ -239,12 +239,90 @@ class BookingApiTest {
     void priceChangeDoesNotAffectOldBooking() {
         var token = newClient();
         book(token, at(tuesday(), 14, 0));
-        var s = id("services", "Свадебный макияж");
-        var body = Map.of("category", "Макияж", "name", "Свадебный макияж", "description", "", "priceFrom", 5000, "priceTo", 5000, "durationMin", 90, "active", true);
-        assertThat(call(HttpMethod.PUT, "/api/admin/services/" + s, login("admin@demo.test"), body).status).isEqualTo(200);
-        var mine = (Map<?, ?>) call(HttpMethod.GET, "/api/bookings/my", token, null).list().getFirst();
-        assertThat(mine.get("priceFrom")).isEqualTo(3000);
-        sql.update("update services set price_from = 3000, price_to = 3000 where id = ?", s);
+        savePrice(5000);
+        assertThat(mine(token).get("priceFrom")).isEqualTo(3000);
+        savePrice(3000);
+    }
+
+    Map<?, ?> mine(String token) {
+        return (Map<?, ?>) call(HttpMethod.GET, "/api/bookings/my", token, null).list().getFirst();
+    }
+
+    void savePrice(int price) {
+        var body = Map.of("name", "Айпери", "specialization", "Визажист", "active", true, "byRequest", false,
+                "offers", List.of(Map.of("serviceId", id("services", "Свадебный макияж"), "priceFrom", price, "priceTo", price)));
+        assertThat(call(HttpMethod.PUT, "/api/admin/employees/" + id("employees", "Айпери"), login("admin@demo.test"), body).status).isEqualTo(200);
+    }
+
+    @Test
+    void earlyTimeCostsMore() {
+        var token = newClient();
+        assertThat(book(token, at(tuesday(), 4, 30)).status).isEqualTo(409); // раньше 5:00 нельзя
+        var id = book(token, at(tuesday(), 7, 0)).map().get("id");
+        assertThat(mine(token).get("priceFrom")).isEqualTo(3200);
+        var path = "/api/bookings/" + id + "/reschedule";
+        assertThat(call(HttpMethod.PATCH, path, token, Map.of("startAt", at(tuesday(), 6, 30))).map().get("priceTo")).isEqualTo(3500);
+        assertThat(call(HttpMethod.PATCH, path, token, Map.of("startAt", at(tuesday(), 10, 0))).map().get("priceFrom")).isEqualTo(3000);
+    }
+
+    @Test
+    void hairHasOpenPriceAndNoEarlyTime() {
+        var body = booking(at(tuesday(), 14, 0));
+        body.put("serviceId", id("services", "Укладка"));
+        body.put("employeeId", id("employees", "Мээрим"));
+        var r = call(HttpMethod.POST, "/api/bookings", newClient(), body);
+        assertThat(r.map().get("priceFrom")).isEqualTo(1000);
+        assertThat(r.map().get("priceTo")).isNull();
+        body.put("startAt", at(tuesday(), 7, 0));
+        body.put("requestKey", UUID.randomUUID().toString());
+        assertThat(call(HttpMethod.POST, "/api/bookings", newClient(), body).status).isEqualTo(409);
+    }
+
+    @Test
+    void masterByRequestIsBookedOnlyByAdmin() {
+        var body = booking(at(tuesday(), 20, 0));
+        body.put("employeeId", id("employees", "Венера"));
+        assertThat(call(HttpMethod.POST, "/api/bookings", newClient(), body).status).isEqualTo(409);
+        var r = call(HttpMethod.POST, "/api/admin/bookings", login("admin@demo.test"), Map.of("booking", body, "name", "Гульнара", "phone", "0555 111 222"));
+        assertThat(r.status).isEqualTo(201);
+        assertThat(r.map().get("priceFrom")).isEqualTo(5000);
+    }
+
+    Response upload(String token, byte[] file, boolean consent) {
+        var form = new org.springframework.util.LinkedMultiValueMap<String, Object>();
+        form.add("photo", new org.springframework.core.io.ByteArrayResource(file) {
+            @Override
+            public String getFilename() {
+                return "../../photo.jpg";
+            }
+        });
+        form.add("employeeId", id("employees", "Айпери"));
+        form.add("serviceId", id("services", "Свадебный макияж"));
+        form.add("consent", consent);
+        return call(HttpMethod.POST, "/api/admin/portfolio", token, form);
+    }
+
+    int imageStatus(Object id) {
+        return RestClient.create("http://localhost:" + port).get().uri("/api/portfolio/" + id + "/image")
+                .exchange((q, s) -> s.getStatusCode().value());
+    }
+
+    @Test
+    void photoIsPublishedOnlyWithConsent() throws IOException {
+        var admin = login("admin@demo.test");
+        var png = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(40, 50, java.awt.image.BufferedImage.TYPE_INT_ARGB), "png", png);
+        assertThat(upload(newClient(), png.toByteArray(), true).status).isEqualTo(403);
+        assertThat(upload(admin, "это не картинка".getBytes(), true).status).isEqualTo(400);
+        var id = upload(admin, png.toByteArray(), false).map().get("id");
+        assertThat(imageStatus(id)).isEqualTo(404);
+        assertThat(call(HttpMethod.GET, "/api/portfolio", null, null).list()).isEmpty();
+        var path = "/api/admin/portfolio/" + id;
+        assertThat(call(HttpMethod.PATCH, path, admin, Map.of("visible", true, "consent", false)).status).isEqualTo(400);
+        assertThat(call(HttpMethod.PATCH, path, admin, Map.of("visible", true, "consent", true)).status).isEqualTo(200);
+        assertThat(imageStatus(id)).isEqualTo(200);
+        assertThat(call(HttpMethod.DELETE, path, admin, null).status).isEqualTo(204);
+        assertThat(imageStatus(id)).isEqualTo(404);
     }
 
     @Test
@@ -288,7 +366,7 @@ class BookingApiTest {
         assertThat(draft.get("priceFrom")).isEqualTo(3000); // цена из базы
         assertThat(sql.queryForObject("select count(*) from bookings", Integer.class)).isZero();
         assertThat(llm.requests.getLast()).contains("signature-123"); // служебные данные Gemini вернулись модели
-        assertThat(llm.requests.getFirst()).contains("Свадебный макияж, 3000 сом");
+        assertThat(llm.requests.getFirst()).contains("3000 сом").contains("ТОЛЬКО через WhatsApp");
     }
 
     @Test

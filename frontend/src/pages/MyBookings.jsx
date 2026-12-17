@@ -31,11 +31,12 @@ function BookingCard({ b, reload }) {
           <button type="button" className="link" onClick={() => open('cancel')}>Отменить запись</button>
         </div>
       )}
-      {mode === 'move' && <SlotPicker version={version} value={slot} onChange={setSlot} slotsPath={(d) => `/bookings/${b.id}/slots?date=${d}`} />}
+      {mode === 'move' && <SlotPicker version={version} value={slot?.startAt} onChange={setSlot} slotsPath={(d) => `/bookings/${b.id}/slots?date=${d}`} />}
       <ErrorBox error={error} />
+      {mode === 'move' && slot && slot.surcharge !== b.surcharge && <p>{slot.surcharge > 0 ? `Доплата за раннее время: ${slot.surcharge} сом.` : 'Доплаты за раннее время не будет.'}</p>}
       {mode === 'move' && (
         <div className="actions">
-          <button type="button" className="button" disabled={!slot || busy} onClick={() => send('reschedule', { startAt: slot })}>Сохранить новое время</button>
+          <button type="button" className="button" disabled={!slot || busy} onClick={() => send('reschedule', { startAt: slot.startAt })}>Сохранить новое время</button>
           <button type="button" className="link" onClick={() => open(null)}>Не переносить</button>
         </div>
       )}
