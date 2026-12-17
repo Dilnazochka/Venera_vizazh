@@ -135,3 +135,12 @@ tbody tr { border-top: 1px solid var(--line); }
   .header { position: static; } .bell { position: static; } .bell-list { left: 1.25rem; right: 1.25rem; top: auto; width: auto; z-index: 6; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+.hero-link { color: #fff; }
+.chat { max-width: 48rem; }
+.messages { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; align-content: start; min-height: 14rem; }
+.msg { background: var(--surface); border-radius: 12px; padding: .8rem 1.1rem; max-width: 34rem; justify-self: start; overflow-wrap: anywhere; white-space: pre-line; }
+.msg.mine { background: var(--berry); color: #fff; justify-self: end; }
+.draft { display: grid; gap: .3rem; margin-top: .8rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+.draft .button { margin-top: .5rem; }
+.chat .ask { grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; }

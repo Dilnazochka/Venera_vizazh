@@ -1,6 +1,8 @@
 spring:
   application:
     name: venera-crm
+  config:
+    import: optional:file:./.env[.properties]   # личные ключи, файл не попадает в GitHub
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/venera}
     username: ${DB_USER:venera}
@@ -20,3 +22,9 @@ security:
 admin:
   email: ${ADMIN_EMAIL:}          # первый администратор при запуске без тестовых данных
   password: ${ADMIN_PASSWORD:}
+ai:
+  # Подходит любой сервис с API в формате OpenAI. По умолчанию Google Gemini
+  base-url: ${AI_BASE_URL:https://generativelanguage.googleapis.com/v1beta/openai}
+  model: ${AI_MODEL:gemini-3.8-flash}
+  api-key: ${AI_API_KEY:}          # без ключа помощник выключен, обычная запись работает
+  messages-per-hour: 30            # лимит на одного пользователя

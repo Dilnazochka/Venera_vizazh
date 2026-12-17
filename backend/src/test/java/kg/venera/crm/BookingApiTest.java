@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("demo")
 class BookingApiTest {
     private static EmbeddedPostgres db;
+    private static FakeLlm llm;
     private static final ZoneId ZONE = ZoneId.of("Asia/Bishkek");
 
     @DynamicPropertySource
@@ -32,6 +33,10 @@ class BookingApiTest {
         db = EmbeddedPostgres.start();
         r.add("spring.datasource.url", () -> db.getJdbcUrl("postgres", "postgres"));
         r.add("spring.datasource.username", () -> "postgres");
+        llm = new FakeLlm();
+        r.add("ai.base-url", llm::url);
+        r.add("ai.api-key", () -> "test-key");
+        r.add("ai.messages-per-hour", () -> "5");
     }
 
     @Value("${local.server.port}")
@@ -259,5 +264,61 @@ class BookingApiTest {
         var body = Map.of("email", "nobody@test.kg", "password", "wrong-password");
         for (int i = 0; i < 10; i++) assertThat(call(HttpMethod.POST, "/api/auth/login", null, body).status).isEqualTo(401);
         assertThat(call(HttpMethod.POST, "/api/auth/login", null, body).status).isEqualTo(429);
+    }
+
+    // ---------- AI-помощник: вместо настоящей модели отвечает FakeLlm по сценарию ----------
+
+    Response ask(String token) {
+        return call(HttpMethod.POST, "/api/assistant/messages", token,
+                Map.of("messages", List.of(Map.of("role", "user", "text", "Свадебный макияж у Айпери"))));
+    }
+
+    String prepare(int hour) {
+        return FakeLlm.toolCall("prepare_booking", "{\\\"service_id\\\":%d,\\\"employee_id\\\":%d,\\\"date\\\":\\\"%s\\\",\\\"time\\\":\\\"%02d:00\\\"}"
+                .formatted(id("services", "Свадебный макияж"), id("employees", "Айпери"), tuesday(), hour));
+    }
+
+    @Test
+    void assistantPreparesButDoesNotCreateBooking() {
+        llm.script(prepare(14), FakeLlm.text("Проверьте карточку"));
+        var r = ask(newClient());
+        assertThat(r.status).isEqualTo(200);
+        var draft = (Map<?, ?>) r.map().get("draft");
+        assertThat(draft.get("startAt")).isEqualTo(at(tuesday(), 14, 0));
+        assertThat(draft.get("priceFrom")).isEqualTo(3000); // цена из базы
+        assertThat(sql.queryForObject("select count(*) from bookings", Integer.class)).isZero();
+        assertThat(llm.requests.getLast()).contains("signature-123"); // служебные данные Gemini вернулись модели
+        assertThat(llm.requests.getFirst()).contains("Свадебный макияж, 3000 сом");
+    }
+
+    @Test
+    void assistantCannotOfferTakenTime() {
+        book(newClient(), at(tuesday(), 14, 0));
+        llm.script(prepare(14), FakeLlm.text("Это время занято"));
+        var r = ask(newClient());
+        assertThat(r.map().get("draft")).isNull();
+        assertThat(llm.requests.getLast()).contains("Это время недоступно").contains("15:30");
+    }
+
+    @Test
+    void assistantSurvivesBadModelAnswers() {
+        llm.script(FakeLlm.toolCall("delete_everything", "{}"), FakeLlm.toolCall("get_free_time", "не json"),
+                FakeLlm.toolCall("get_free_time", "{\\\"service_id\\\":999,\\\"date\\\":\\\"2030-01-01\\\"}"), FakeLlm.text("Уточните услугу"));
+        assertThat(ask(newClient()).map().get("text")).isEqualTo("Уточните услугу");
+        llm.script(Collections.nCopies(10, FakeLlm.toolCall("get_free_time", "{}")).toArray(String[]::new));
+        assertThat(ask(newClient()).status).isEqualTo(503); // цикл остановлен
+        llm.script(); // сервис AI отвечает ошибкой
+        assertThat(ask(newClient()).status).isEqualTo(503);
+        assertThat(book(newClient(), at(tuesday(), 14, 0)).status).isEqualTo(201); // обычная запись работает
+    }
+
+    @Test
+    void assistantMessagesAreLimited() {
+        var token = newClient();
+        for (int i = 0; i < 5; i++) {
+            llm.script(FakeLlm.text("Здравствуйте"));
+            assertThat(ask(token).status).isEqualTo(200);
+        }
+        assertThat(ask(token).status).isEqualTo(429);
     }
 }

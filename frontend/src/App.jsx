@@ -3,6 +3,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from
 import { homeOf, useAuth } from './auth'
 import Notifications from './components/Notifications'
 import Admin from './pages/admin/Admin'
+import Assistant from './pages/Assistant'
 import Booking from './pages/Booking'
 import Home from './pages/Home'
 import { Login, Register } from './pages/Login'
@@ -35,6 +36,7 @@ export default function App() {
         <nav>
           <Link to="/#services">Услуги</Link>
           <Link to="/#masters">Мастера</Link>
+          <NavLink to="/assistant">AI-помощник</NavLink>
           {user
             ? <>
                 <NavLink to={homeOf(user)}>{CABINET[user.role]}</NavLink>
@@ -48,6 +50,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/booking" element={<Booking />} />
+          <Route path="/assistant" element={<Assistant />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/my" element={<Only role="CLIENT"><MyBookings /></Only>} />
