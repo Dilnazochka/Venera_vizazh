@@ -15,7 +15,10 @@ export default function Home() {
         <div>
           <h1>Макияж и причёски к вашему дню</h1>
           <p>Выберите услугу, мастера и удобное время. Свободные часы видно сразу, звонить не нужно.</p>
-          <Link className="button big" to="/booking">Записаться</Link>
+          <div className="actions">
+            <Link className="button big" to="/booking">Записаться</Link>
+            <Link className="hero-link" to="/assistant">Спросить AI-помощника</Link>
+          </div>
         </div>
         <div className="palette" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <i key={i} />)}</div>
       </section>
