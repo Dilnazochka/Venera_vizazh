@@ -63,6 +63,15 @@ public class TelegramClient {
     }
 
     private Object call(String method, Map<String, Object> body) {
+        try {
+            return send(method, body);
+        } catch (org.springframework.web.client.RestClientResponseException e) {
+            // 401 значит неверный токен, 409 значит этого бота уже слушает другая программа
+            throw new IllegalStateException("Telegram ответил " + e.getStatusCode().value() + " " + e.getResponseBodyAsString());
+        }
+    }
+
+    private Object send(String method, Map<String, Object> body) {
         Map<String, Object> response = http.post().uri(tg.apiUrl() + "/bot" + tg.token().strip() + "/" + method)
                 .contentType(MediaType.APPLICATION_JSON).body(json.writeValueAsBytes(body))
                 .retrieve().body(new ParameterizedTypeReference<>() {

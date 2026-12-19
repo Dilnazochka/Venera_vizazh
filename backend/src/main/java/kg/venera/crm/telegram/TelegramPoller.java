@@ -24,7 +24,17 @@ public class TelegramPoller {
 
     @EventListener(ApplicationReadyEvent.class)
     void start() {
-        if (telegram.enabled()) Thread.ofPlatform().daemon().name("telegram-poll").start(this::loop);
+        if (!telegram.enabled()) {
+            log.info("Telegram-бот выключен: в backend/.env нет строки TELEGRAM_BOT_TOKEN=...");
+            return;
+        }
+        try {
+            log.info("Telegram-бот @{} запущен. Напишите ему /chatid", telegram.username());
+        } catch (RuntimeException e) {
+            log.warn("Telegram-бот не запустился: {}. Проверьте токен в backend/.env", e.getMessage());
+            return;
+        }
+        Thread.ofPlatform().daemon().name("telegram-poll").start(this::loop);
     }
 
     @PreDestroy
