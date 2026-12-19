@@ -34,7 +34,8 @@ export default function App() {
       <header className="header">
         <Link to="/" className="logo">Venera Vizazh</Link>
         <nav>
-          <Link to="/#services">Услуги</Link>
+          <Link to="/#works">Работы</Link>
+          <Link to="/#services">Цены</Link>
           <Link to="/#masters">Мастера</Link>
           <NavLink to="/assistant">AI-помощник</NavLink>
           {user
