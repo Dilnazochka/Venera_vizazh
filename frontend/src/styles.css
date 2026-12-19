@@ -192,3 +192,7 @@ tbody tr { border-top: 1px solid var(--line); }
 @media (max-width: 700px) {
   .wordmark { flex-direction: column; font-size: calc((100vw - 2.5rem) / 2.2); gap: 0; line-height: .84; }
 }
+.telegram { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .8rem 1.1rem; background: var(--surface); border-radius: 8px; border-left: 4px solid #2aabee; }
+.telegram span { flex: 1 1 16rem; }
+.telegram .error { flex-basis: 100%; }
+td a { display: inline-block; margin-top: .2rem; font-size: .9rem; }

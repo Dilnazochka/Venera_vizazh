@@ -19,6 +19,7 @@ public class User {
     @Enumerated(EnumType.STRING)
     private Role role;
     private boolean enabled = true;
+    private Long telegramChatId;
 
     public User(String email, String passwordHash, Role role) {
         this.email = email;

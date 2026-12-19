@@ -2,14 +2,12 @@ package kg.venera.crm.booking;
 
 import kg.venera.crm.auth.Actor;
 import kg.venera.crm.auth.Role;
-import kg.venera.crm.auth.User;
 import kg.venera.crm.catalog.Price;
 import kg.venera.crm.common.ApiException;
 import kg.venera.crm.config.SalonProperties;
 import kg.venera.crm.customer.Customer;
 import kg.venera.crm.customer.CustomerRepository;
-import kg.venera.crm.notification.Notification;
-import kg.venera.crm.notification.NotificationRepository;
+import kg.venera.crm.notification.Notifier;
 import kg.venera.crm.schedule.AvailabilityService;
 import kg.venera.crm.schedule.AvailabilityService.Request;
 import kg.venera.crm.schedule.Slot;
@@ -37,7 +35,7 @@ public class BookingService {
     private final BookingRepository bookings;
     private final BookingItemRepository items;
     private final CustomerRepository customers;
-    private final NotificationRepository notifications;
+    private final Notifier notifier;
     private final AvailabilityService availability;
     private final SalonProperties salon;
     private final TransactionTemplate tx;
@@ -251,12 +249,12 @@ public class BookingService {
     private void notifyBoth(BookingItem i, String type, String title) {
         var when = FORMAT.format(i.getStartAt().atZone(salon.zone()));
         var customer = i.getBooking().getCustomer();
-        send(customer.getUser(), type, "%s: %s, %s, мастер %s".formatted(title, i.getService().getName(), when, i.getEmployee().getName()));
-        send(i.getEmployee().getUser(), type, "%s: %s, %s, клиент %s".formatted(title, i.getService().getName(), when, customer.getName()));
-    }
-
-    private void send(User user, String type, String text) {
-        if (user != null) notifications.save(new Notification(user.getId(), type, text));
+        var price = new Price(i.getPriceFrom(), i.getPriceTo()).text();
+        notifier.user(customer.getUser(), type, "%s: %s, %s, мастер %s, %s".formatted(title, i.getService().getName(), when, i.getEmployee().getName(), price));
+        notifier.user(i.getEmployee().getUser(), type, "%s: %s, %s, клиент %s".formatted(title, i.getService().getName(), when, customer.getName()));
+        // Салону нужны и телефон клиента, и цена. Подтверждение он делает сам, о нём не сообщаем
+        if (!type.equals("CONFIRMED")) notifier.salon("%s: %s, %s, мастер %s, клиент %s, %s, %s".formatted(
+                title, i.getService().getName(), when, i.getEmployee().getName(), customer.getName(), customer.getPhone(), price));
     }
 
     private View view(BookingItem i, Actor actor) {
