@@ -1,3 +1,4 @@
+import TelegramConnect from '../components/TelegramConnect'
 import { ErrorBox, Loading, Status } from '../components/ui'
 import { day, time } from '../format'
 import { useLoad } from '../useLoad'
@@ -9,6 +10,7 @@ export default function Schedule() {
   return (
     <section className="page">
       <h1>Моё расписание</h1>
+      <TelegramConnect />
       <ErrorBox error={error} />
       {!data && !error && <Loading />}
       {data && days.length === 0 && <p className="muted">Записей пока нет.</p>}

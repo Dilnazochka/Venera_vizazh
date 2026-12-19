@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class BookingApiTest {
     private static EmbeddedPostgres db;
     private static FakeLlm llm;
+    private static FakeTelegram tg;
     private static final ZoneId ZONE = ZoneId.of("Asia/Bishkek");
 
     @DynamicPropertySource
@@ -37,6 +38,11 @@ class BookingApiTest {
         r.add("ai.base-url", llm::url);
         r.add("ai.api-key", () -> "test-key");
         r.add("ai.messages-per-hour", () -> "5");
+        tg = new FakeTelegram();
+        r.add("telegram.api-url", tg::url);
+        r.add("telegram.token", () -> "TEST");
+        r.add("telegram.salon-chat-id", () -> "-100");
+        r.add("telegram.poll-seconds", () -> "1");
     }
 
     @Value("${local.server.port}")
@@ -398,5 +404,32 @@ class BookingApiTest {
             assertThat(ask(token).status).isEqualTo(200);
         }
         assertThat(ask(token).status).isEqualTo(429);
+    }
+
+    // ---------- Telegram ----------
+
+    static void waitFor(java.util.function.BooleanSupplier condition) throws InterruptedException {
+        for (int i = 0; i < 100 && !condition.getAsBoolean(); i++) Thread.sleep(100);
+        assertThat(condition.getAsBoolean()).isTrue();
+    }
+
+    @Test
+    void telegramGetsBookingNotifications() throws Exception {
+        var token = newClient();
+        assertThat(call(HttpMethod.GET, "/api/telegram", token, null).map().get("linked")).isEqualTo(false);
+        var url = (String) call(HttpMethod.POST, "/api/telegram/link", token, null).map().get("url");
+        assertThat(url).startsWith("https://t.me/venera_test_bot?start=");
+        tg.message(555, "/start " + url.substring(url.indexOf('=') + 1));
+        waitFor(() -> Boolean.TRUE.equals(call(HttpMethod.GET, "/api/telegram", token, null).map().get("linked")));
+        waitFor(() -> tg.sentTo(555, "Готово"));
+
+        book(token, at(tuesday(), 14, 0));
+        waitFor(() -> tg.sentTo(555, "3000 сом"));
+        waitFor(() -> tg.sentTo(-100, "+996 555 123 456")); // салон видит телефон клиента
+
+        tg.message(777, "/start чужой-код");
+        waitFor(() -> tg.sentTo(777, "Ссылка устарела"));
+        assertThat(call(HttpMethod.DELETE, "/api/telegram/link", token, null).status).isEqualTo(204);
+        assertThat(call(HttpMethod.GET, "/api/telegram", token, null).map().get("linked")).isEqualTo(false);
     }
 }

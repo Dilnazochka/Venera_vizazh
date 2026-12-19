@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
+import TelegramConnect from '../components/TelegramConnect'
 import SlotPicker from '../components/SlotPicker'
 import { ErrorBox, Loading, Status } from '../components/ui'
 import { dateTime, price } from '../format'
@@ -59,6 +60,7 @@ export default function MyBookings() {
   return (
     <section className="page">
       <div className="title-row"><h1>Мои записи</h1><Link className="button" to="/booking">Новая запись</Link></div>
+      <TelegramConnect />
       <ErrorBox error={error} />
       {!data && !error && <Loading />}
       {data && coming.length === 0 && <p className="muted">Предстоящих записей нет.</p>}

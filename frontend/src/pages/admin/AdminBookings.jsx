@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { api } from '../../api'
 import SlotPicker from '../../components/SlotPicker'
 import { ErrorBox, Field, Loading, Status } from '../../components/ui'
-import { day, isoDay, plusDays, price, time } from '../../format'
+import { dateTime, day, isoDay, plusDays, price, time } from '../../format'
+import { SALON } from '../../salon'
 import { offer } from '../../offers'
 import { useLoad } from '../../useLoad'
 
@@ -52,6 +53,15 @@ function PhoneBooking({ onDone }) {
   )
 }
 
+/** Ссылка на чат с клиентом с готовым текстом подтверждения. Номер 0555 123 456 превращается в 996555123456 */
+function whatsapp(b) {
+  let digits = b.phone.replace(/\D/g, '')
+  if (digits.startsWith('0')) digits = '996' + digits.slice(1)
+  else if (digits.length === 9) digits = '996' + digits
+  const text = `Здравствуйте, ${b.customer}! Ваша запись в Venera Vizazh подтверждена: ${b.service}, ${dateTime(b.startAt)}, мастер ${b.employee}, ${price(b.priceFrom, b.priceTo)}. Ждём вас по адресу ${SALON.address}.`
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`
+}
+
 export default function AdminBookings() {
   const [from, setFrom] = useState(isoDay())
   const [adding, setAdding] = useState(false)
@@ -88,7 +98,7 @@ export default function AdminBookings() {
             <tbody>{list.map((b) => (
               <tr key={b.id}>
                 <td className="nowrap"><b>{time(b.startAt)}</b>–{time(b.endAt)}</td>
-                <td>{b.customer}<small>{b.phone}</small></td>
+                <td>{b.customer}<small>{b.phone}</small>{b.status === 'CONFIRMED' && <a href={whatsapp(b)} target="_blank" rel="noreferrer">WhatsApp</a>}</td>
                 <td>{b.service}<small>{b.employee}{b.comment && '. ' + b.comment}</small></td>
                 <td className="nowrap">{price(b.priceFrom, b.priceTo)}{b.surcharge > 0 && <small>раннее время +{b.surcharge}</small>}</td>
                 <td><Status value={b.status} /></td>
