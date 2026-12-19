@@ -94,10 +94,10 @@ export default function Home() {
         <ErrorBox error={masters.error} />
         <div className="masters">
           {people.map((m) => {
-            const photo = portfolio.find((p) => p.employeeId === m.id)
             const cheapest = Math.min(...m.offers.map((o) => o.priceFrom))
             const inner = <>
-              {photo ? <Photo photo={photo} alt="" /> : <span className="master-letter" aria-hidden="true">{m.name[0]}</span>}
+              {/* Фото работ показывают клиенток, поэтому здесь первая буква имени, пока нет фото самих мастеров */}
+              <span className="master-letter" aria-hidden="true">{m.name[0]}</span>
               <b>{m.name}</b>
               <small>{m.specialization}</small>
               <span>{m.byRequest ? 'Запись в WhatsApp' : `от ${new Intl.NumberFormat('ru-RU').format(cheapest)} сом`}</span>
